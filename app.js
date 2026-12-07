@@ -17,11 +17,13 @@ const INITIAL_COURSES = [
   ["Girişimcilik Kültürü", 1],
 ];
 
+const DEFAULT_PASS_GRADE = 60;
 const state = loadState();
 let selectedColor = COLORS[0];
 let compactView = localStorage.getItem("not-hesaplama-compact") === "true";
 
 const ui = {
+  passGrade: document.querySelector("#passGrade"),
   courseList: document.querySelector("#courseList"),
   emptyState: document.querySelector("#emptyState"),
   courseCount: document.querySelector("#courseCount"),
@@ -66,15 +68,12 @@ function loadState() {
       saved.courses.forEach((course) => {
         if (!Number(course.credit)) course.credit = 3;
       });
-      INITIAL_COURSES.forEach(([name, credit], index) => {
-        if (!saved.courses.some((course) => course.name === name)) {
-          saved.courses.push(createSeedCourse(name, credit, index));
-        }
-      });
+      if (!validGrade(saved.passGrade)) saved.passGrade = DEFAULT_PASS_GRADE;
       return saved;
     }
   } catch (_) {}
   return {
+    passGrade: DEFAULT_PASS_GRADE,
     courses: INITIAL_COURSES.map(([name, credit], index) => createSeedCourse(name, credit, index)),
   };
 }
@@ -91,6 +90,8 @@ function formatNumber(value) {
   return Number(value).toLocaleString("tr-TR", { maximumFractionDigits: 2 });
 }
 
+const WEIGHT_TOLERANCE = 1e-9;
+
 function courseStats(course) {
   const totalWeight = course.exams.reduce((sum, exam) => sum + Number(exam.weight), 0);
   const gradedExams = course.exams.filter((exam) => exam.score !== null && exam.score !== "");
@@ -101,8 +102,26 @@ function courseStats(course) {
   );
   const finalExam = course.exams.find((exam) => exam.name.toLocaleLowerCase("tr-TR").includes("final"));
   const hasFinalScore = Boolean(finalExam && finalExam.score !== null && finalExam.score !== "");
-  const normalizedAverage = gradedWeight > 0 ? weightedPoints : null;
-  return { totalWeight, gradedWeight, weightedPoints, normalizedAverage, hasFinalScore };
+  const overweight = totalWeight > 100 + WEIGHT_TOLERANCE;
+  const normalizedAverage = !overweight && gradedWeight > 0 ? Math.min(weightedPoints, 100) : null;
+  const countsTowardOverall = hasFinalScore && normalizedAverage !== null;
+  return { totalWeight, normalizedAverage, overweight, countsTowardOverall, finalExam, hasFinalScore, weightedPoints };
+}
+
+function validGrade(value) {
+  return Number.isFinite(value) && value >= 0 && value <= 100;
+}
+
+function finalTarget(course, stats) {
+  const { finalExam, weightedPoints, totalWeight } = stats;
+  if (Math.abs(totalWeight - 100) > WEIGHT_TOLERANCE) return "—";
+  if (weightedPoints >= state.passGrade - WEIGHT_TOLERANCE) return "0";
+  const missing = course.exams.some(exam => exam !== finalExam && exam.weight > 0 && (exam.score === null || exam.score === ""));
+  if (missing) return "—";
+  if (Number(finalExam.weight) === 0) return "Olmaz";
+  const raw = (state.passGrade - weightedPoints) * 100 / finalExam.weight;
+  const minimum = Math.ceil(raw * 100 - WEIGHT_TOLERANCE) / 100;
+  return minimum > 100 ? "Olmaz" : formatNumber(minimum);
 }
 
 function letterGrade(average) {
@@ -123,21 +142,22 @@ function render() {
   ui.courseList.classList.toggle("compact", compactView);
   ui.toggleCompact.setAttribute("aria-pressed", String(compactView));
   ui.toggleCompact.textContent = compactView ? "▦ Normal görünüm" : "▦ Kompakt görünüm";
-  state.courses.forEach(renderCourse);
+  const statsList = state.courses.map((course) => {
+    const stats = courseStats(course);
+    renderCourse(course, stats);
+    return { credit: Number(course.credit), ...stats };
+  });
 
   const hasCourses = state.courses.length > 0;
   ui.emptyState.hidden = hasCourses;
   ui.courseList.hidden = !hasCourses;
   ui.courseCount.textContent = `${state.courses.length} ders`;
 
-  const completed = state.courses
-    .map(courseStats)
-    .filter((stats) => stats.hasFinalScore);
+  const completed = statsList.filter((stats) => stats.countsTowardOverall);
   if (completed.length) {
-    const includedCourses = state.courses.filter((course) => courseStats(course).hasFinalScore);
-    const creditTotal = includedCourses.reduce((sum, course) => sum + Number(course.credit || 0), 0);
+    const creditTotal = completed.reduce((sum, course) => sum + course.credit, 0);
     const average = creditTotal > 0
-      ? includedCourses.reduce((sum, course) => sum + courseStats(course).normalizedAverage * Number(course.credit), 0) / creditTotal
+      ? completed.reduce((sum, course) => sum + course.normalizedAverage * course.credit, 0) / creditTotal
       : completed.reduce((sum, item) => sum + item.normalizedAverage, 0) / completed.length;
     ui.overallAverage.textContent = formatNumber(average);
     ui.overallSubtitle.textContent = `${formatNumber(creditTotal)} kredi • ${completed.length} ders`;
@@ -147,16 +167,13 @@ function render() {
   }
 }
 
-function renderCourse(course) {
+function renderCourse(course, stats = courseStats(course)) {
   const fragment = ui.courseTemplate.content.cloneNode(true);
-  const card = fragment.querySelector(".course-card");
   const accent = fragment.querySelector(".course-accent");
   const nameInput = fragment.querySelector(".course-name-input");
   const examList = fragment.querySelector(".exam-list");
   const creditInput = fragment.querySelector(".course-credit-input");
-  const stats = courseStats(course);
 
-  card.dataset.courseId = course.id;
   accent.style.background = course.color;
   nameInput.value = course.name;
   nameInput.addEventListener("change", () => {
@@ -183,22 +200,22 @@ function renderCourse(course) {
   fragment.querySelector(".course-average").textContent = stats.normalizedAverage === null
     ? "—"
     : formatNumber(stats.normalizedAverage);
-  fragment.querySelector(".letter-grade").textContent = stats.hasFinalScore
+  fragment.querySelector(".letter-grade").textContent = stats.countsTowardOverall
     ? letterGrade(stats.normalizedAverage)
     : "—";
 
   const totalWeight = fragment.querySelector(".total-weight");
   totalWeight.textContent = `%${formatNumber(stats.totalWeight)}`;
-  totalWeight.className = `total-weight ${stats.totalWeight === 100 ? "complete" : stats.totalWeight > 100 ? "error" : "warning"}`;
+  totalWeight.className = `total-weight ${stats.overweight ? "error" : stats.totalWeight >= 100 - WEIGHT_TOLERANCE ? "complete" : "warning"}`;
 
   const track = fragment.querySelector(".weight-track span");
   track.style.width = `${Math.min(stats.totalWeight, 100)}%`;
-  if (stats.totalWeight > 100) track.classList.add("error");
+  if (stats.overweight) track.classList.add("error");
 
   if (!course.exams.length) {
     examList.innerHTML = '<div class="no-exams">Henüz sınav eklenmedi.</div>';
   } else {
-    course.exams.forEach((exam) => examList.append(createExamRow(course, exam)));
+    course.exams.forEach((exam) => examList.append(createExamRow(course, exam, stats)));
   }
 
   fragment.querySelector(".add-exam").addEventListener("click", () => openExamDialog(course.id));
@@ -206,12 +223,15 @@ function renderCourse(course) {
   ui.courseList.append(fragment);
 }
 
-function createExamRow(course, exam) {
+function createExamRow(course, exam, stats) {
   const row = document.createElement("div");
-  row.className = "exam-row";
+  const target = exam === stats.finalExam && !stats.hasFinalScore ? finalTarget(course, stats) : null;
+  const name = target ? "Final hedefi" : exam.name;
+  const score = target ?? (exam.score === null || exam.score === "" ? "Not gir" : formatNumber(exam.score));
+  row.className = target ? "exam-row final-target-row" : "exam-row";
   row.innerHTML = `
-    <button class="exam-name edit-exam" type="button" aria-label="${escapeHtml(exam.name)} sınavını düzenle">${escapeHtml(exam.name)}</button>
-    <button class="exam-score edit-exam" type="button" aria-label="${escapeHtml(exam.name)} notunu düzenle">${exam.score === null || exam.score === "" ? "Not gir" : formatNumber(exam.score)}</button>
+    <button class="exam-name edit-exam" type="button" aria-label="${escapeHtml(name)} — ${escapeHtml(exam.name)} sınavını düzenle">${escapeHtml(name)}</button>
+    <button class="exam-score edit-exam" type="button" aria-label="${escapeHtml(score)} — ${escapeHtml(exam.name)} notunu düzenle">${escapeHtml(score)}</button>
     <button class="exam-weight edit-exam" type="button" aria-label="${escapeHtml(exam.name)} ağırlığını düzenle">%${formatNumber(exam.weight)}</button>
     <button class="delete-exam" type="button" aria-label="${escapeHtml(exam.name)} sınavını sil">×</button>
   `;
@@ -282,7 +302,7 @@ function updateWeightHint() {
     .reduce((sum, item) => sum + Number(item.weight), 0);
   const nextTotal = otherTotal + Number(ui.examWeight.value || 0);
   ui.weightHint.textContent = `Bu kayıtla ağırlık toplamı %${formatNumber(nextTotal)} olacak.`;
-  ui.weightHint.classList.toggle("error", nextTotal > 100);
+  ui.weightHint.classList.toggle("error", nextTotal > 100 + WEIGHT_TOLERANCE);
 }
 
 function deleteCourse(courseId) {
@@ -327,6 +347,14 @@ ui.examForm.addEventListener("submit", (event) => {
   }
 
   const existing = course.exams.find((item) => item.id === ui.examId.value);
+  const currentTotal = courseStats(course).totalWeight;
+  const nextTotal = currentTotal - Number(existing?.weight ?? 0) + values.weight;
+  if (nextTotal > 100 + WEIGHT_TOLERANCE && nextTotal >= currentTotal - WEIGHT_TOLERANCE) {
+    ui.weightHint.textContent = "Sınav ağırlıklarının toplamı %100'ü aşamaz. Ağırlığı azaltın.";
+    ui.weightHint.classList.add("error");
+    ui.examWeight.focus();
+    return;
+  }
   if (existing) Object.assign(existing, values);
   else course.exams.push({ id: uid(), ...values });
 
@@ -347,6 +375,18 @@ ui.toggleCompact.addEventListener("click", () => {
   compactView = !compactView;
   localStorage.setItem("not-hesaplama-compact", String(compactView));
   render();
+});
+
+ui.passGrade.value = state.passGrade;
+ui.passGrade.addEventListener("input", () => {
+  const value = ui.passGrade.valueAsNumber;
+  if (!validGrade(value) || !ui.passGrade.validity.valid || value === state.passGrade) return;
+  state.passGrade = value;
+  saveState();
+  render();
+});
+ui.passGrade.addEventListener("blur", () => {
+  ui.passGrade.value = state.passGrade;
 });
 
 render();
