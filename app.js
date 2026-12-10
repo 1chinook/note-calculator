@@ -124,17 +124,29 @@ function finalTarget(course, stats) {
   return minimum > 100 ? "Olmaz" : formatNumber(minimum);
 }
 
+const NEU_GRADE_SCALE = [
+  { min: 90, letter: "AA", point: 4.0 },
+  { min: 85, letter: "BA", point: 3.5 },
+  { min: 75, letter: "BB", point: 3.0 },
+  { min: 70, letter: "CB", point: 2.5 },
+  { min: 60, letter: "CC", point: 2.0 },
+  { min: 55, letter: "DC", point: 1.5 },
+  { min: 50, letter: "DD", point: 1.0 },
+  { min: 40, letter: "FD", point: 0.5 },
+  { min: 0, letter: "FF", point: 0.0 },
+];
+
+function gradeEntry(average) {
+  if (average === null) return null;
+  return NEU_GRADE_SCALE.find((entry) => average >= entry.min) ?? NEU_GRADE_SCALE[NEU_GRADE_SCALE.length - 1];
+}
+
 function letterGrade(average) {
-  if (average === null) return "—";
-  if (average >= 90) return "AA";
-  if (average >= 85) return "BA";
-  if (average >= 80) return "BB";
-  if (average >= 75) return "CB";
-  if (average >= 70) return "CC";
-  if (average >= 65) return "DC";
-  if (average >= 60) return "DD";
-  if (average >= 50) return "FD";
-  return "FF";
+  return gradeEntry(average)?.letter ?? "—";
+}
+
+function gradePoint(average) {
+  return gradeEntry(average)?.point ?? null;
 }
 
 function render() {
@@ -159,8 +171,11 @@ function render() {
     const average = creditTotal > 0
       ? completed.reduce((sum, course) => sum + course.normalizedAverage * course.credit, 0) / creditTotal
       : completed.reduce((sum, item) => sum + item.normalizedAverage, 0) / completed.length;
+    const ano = creditTotal > 0
+      ? completed.reduce((sum, course) => sum + gradePoint(course.normalizedAverage) * course.credit, 0) / creditTotal
+      : completed.reduce((sum, item) => sum + gradePoint(item.normalizedAverage), 0) / completed.length;
     ui.overallAverage.textContent = formatNumber(average);
-    ui.overallSubtitle.textContent = `${formatNumber(creditTotal)} kredi • ${completed.length} ders`;
+    ui.overallSubtitle.textContent = `ANO ${formatNumber(ano)} • ${formatNumber(creditTotal)} kredi • ${completed.length} ders`;
   } else {
     ui.overallAverage.textContent = "—";
     ui.overallSubtitle.textContent = "Henüz hesaplanmadı";

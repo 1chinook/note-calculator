@@ -5,7 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101d2c" />
     <title>Not Hesaplama</title>
-    <link rel="stylesheet" href="styles.css" />
+    <script>
+      const launchVersion = new URLSearchParams(location.search).get("v");
+      const assetSuffix = launchVersion ? "?v=" + encodeURIComponent(launchVersion) : "";
+      const stylesheet = document.createElement("link");
+      stylesheet.rel = "stylesheet";
+      stylesheet.href = "styles.css" + assetSuffix;
+      document.head.append(stylesheet);
+    </script>
   </head>
   <body>
     <header class="topbar">
@@ -13,13 +20,16 @@
         <span class="brand-mark">N</span>
         <span>Not Hesaplama</span>
       </a>
+      <label class="pass-setting">Geçme notu
+        <input id="passGrade" type="number" min="0" max="100" step="0.01" required value="60" />
+      </label>
       <button class="btn btn-primary" id="addCourseTop" type="button">+ Ders ekle</button>
     </header>
 
     <main class="page-shell">
       <section class="hero">
         <div>
-          <p class="eyebrow">LİSANS • DÖNEM TAKİBİ</p>
+          <p class="eyebrow">NEÜ • LİSANS DÖNEM TAKİBİ</p>
           <h1>Üniversite notlarını tek yerde yönet.</h1>
           <p class="hero-copy">Derslerini, kredilerini, sınavlarını ve ağırlıklarını gir; kredi ağırlıklı dönem ortalamanı anında gör.</p>
         </div>
@@ -146,6 +156,10 @@
       </article>
     </template>
 
-    <script src="app.js"></script>
+    <script>
+      const appScript = document.createElement("script");
+      appScript.src = "app.js" + assetSuffix;
+      document.body.append(appScript);
+    </script>
   </body>
 </html>
