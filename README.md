@@ -8,14 +8,14 @@ Lisans öğrencileri için tarayıcıda çalışan, bağımlılık gerektirmeyen
 | **Teknoloji** | Saf HTML / CSS / Vanilla JS (`localStorage`) |
 | **Port / URL** | `3003` · `http://localhost:3003` |
 | **Başlatıcı** | `BASLAT.bat` (`start.ps1`) |
-| **Doğrulama** | `node --check app.js` |
+| **Doğrulama** | `node --check app.js && node --test tests/*.test.cjs` |
 
 ## Özellikler
 
 - Ders ekleme, kredi belirleme (`0.5–30`), yeniden adlandırma ve silme.
 - Her derse sınav ekleme, düzenleme, not (`0–100`) ve ağırlık (`%0–100`) güncelleme.
 - Ders ortalamasını, kredi ağırlıklı dönem ortalamasını ve 100'lük sisteme göre harf notunu otomatik hesaplama.
-- Final notu girilmeden harf notu ve genel ortalama üretmeme; ağırlık toplamı için görsel durum uyarısı.
+- Final notu girilmeden harf notu ve genel ortalama üretmeme. Toplam ağırlığı %100'ü aşan kayıtlar düzeltilene kadar hesap dışı tutulur.
 - Normal / kompakt ızgara görünümü geçişi ve mobil/masaüstü uyumlu arayüz.
 - Hazır lisans dersleri (Vize `%37,5`, Kısa Sınav `%12,5`, Final `%50`) ve tarayıcıda otomatik kayıt.
 
@@ -41,4 +41,5 @@ not-hesaplama/
 
 ```sh
 node --check app.js
+node --test tests/*.test.cjs
 ```
